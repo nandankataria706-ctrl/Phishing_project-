@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phishing Website Detector</title>
+
+    <style>
+        body {
+            background: #0f0f0f;
+            color: #e0e0e0;
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+
+        .container {
+            max-width: 750px;
+            margin: 40px auto;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #4dabf7;
+            margin-bottom: 30px;
+            font-weight: 700;
+        }
+
+        .input-box {
+            background: #1a1a1a;
+            padding: 22px;
+            border-radius: 14px;
+            margin-bottom: 25px;
+            box-shadow: 0px 0px 20px rgba(0,0,0,0.4);
+            display: flex;
+            justify-content: center;
+        }
+
+        input[type="text"] {
+            width: 75%;
+            padding: 12px;
+            border-radius: 8px;
+            background: #262626;
+            border: 1px solid #333;
+            color: #fff;
+            margin-right: 10px;
+            font-size: 15px;
+            transition: 0.25s;
+        }
+
+        input[type="text"]:focus {
+            border-color: #4dabf7;
+            box-shadow: 0 0 10px #4dabf777;
+        }
+
+        button {
+            padding: 12px 20px;
+            background: #4dabf7;
+            border: none;
+            color: black;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        button:hover {
+            background-color: #69b6ff;
+            transform: translateY(-2px);
+        }
+
+        .result-card {
+            background: #1a1a1a;
+            padding: 25px;
+            border-radius: 16px;
+            border-left: 6px solid #4dabf7;
+            margin-top: 20px;
+            box-shadow: 0 0 25px rgba(0,0,0,0.45);
+            animation: fadeIn 0.4s ease-in-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .badge {
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-weight: bold;
+            display: inline-block;
+            margin-bottom: 10px;
+        }
+
+        .safe { background: #1b5e20; color: #80e27e; }
+        .sus { background: #ff6f00; color: #ffe082; }
+        .risk { background: #b71c1c; color: #ff8a80; }
+
+        /* RISK METER USING CSS VARIABLES */
+        .meter {
+            height: 12px;
+            background: #333;
+            border-radius: 8px;
+            margin: 15px 0 20px;
+            overflow: hidden;
+        }
+
+        .meter-fill {
+            height: 100%;
+            width: var(--bar-width);
+            background: var(--bar-color);
+            border-radius: 8px;
+            transition: width 0.5s ease-out;
+        }
+
+        .box {
+            background: #222;
+            padding: 15px;
+            border-radius: 12px;
+            margin-top: 15px;
+        }
+
+        .explanation-item {
+            margin-bottom: 8px;
+        }
+
+        .feedback-buttons button {
+            background: #333;
+            color: #eee;
+            margin-right: 10px;
+            margin-top: 12px;
+        }
+
+        table td {
+            padding: 6px 4px;
+        }
+    </style>
+
+    <script>
+        function sendFeedback(correct) {
+            fetch("/feedback", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ correct: correct, url: "{{ url_preview }}" })
+            })
+            .then(res => res.json())
+            .then(() => alert("Thanks for your feedback!"));
+        }
+    </script>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Phishing Website Detector</h1>
+
+    <!-- INPUT BOX -->
+    <div class="input-box">
+        <form method="POST" style="display:flex; width:100%; justify-content:center;">
+            <input type="text" name="url" placeholder="Enter full URL..." required>
+            <button type="submit">Check</button>
+        </form>
+    </div>
+
+    {% if result %}
+
+    <!-- JINJA SETS CSS VARIABLES -->
+    {% set bar_width = safety_score ~ '%' %}
+    {% set bar_color =
+         '#4caf50' if predicted_label == 0
+         else '#ff9800' if predicted_prob < 0.75
+         else '#f44336'
+    %}
+
+    <div class="result-card" style="--bar-width: {{ bar_width }}; --bar-color: {{ bar_color }};">
+
+        <!-- STATUS BADGE -->
+        {% if predicted_label == 0 %}
+            <span class="badge safe">✔ SAFE</span>
+        {% elif predicted_prob < 0.75 %}
+            <span class="badge sus">⚠ SUSPICIOUS</span>
+        {% else %}
+            <span class="badge risk">✖ HIGH RISK</span>
+        {% endif %}
+
+        <h2>{{ result }}</h2>
+
+        <p><strong>Domain:</strong> {{ domain_info[0] }}</p>
+        <p><strong>Scheme:</strong> {{ domain_info[1] }}</p>
+
+        <!-- RISK METER -->
+        <div class="meter">
+            <div class="meter-fill"></div>
+        </div>
+
+        <!-- STATUS CODE -->
+        <div class="box">
+            <h3>HTTP Status Code</h3>
+            <p><strong>{{ status_code }}</strong></p>
+
+            {% if status_code == 200 %}
+                <p>Page loaded normally.</p>
+            {% elif status_code in [301, 302] %}
+                <p>Page redirected.</p>
+            {% elif status_code == 403 %}
+                <p>Access blocked.</p>
+            {% elif status_code == 404 %}
+                <p>Page not found.</p>
+            {% elif status_code == 500 %}
+                <p>Server error.</p>
+            {% elif status_code == -1 %}
+                <p>Website unreachable.</p>
+            {% else %}
+                <p>Unusual response.</p>
+            {% endif %}
+        </div>
+
+        <!-- STATUS TABLE -->
+        <div class="box">
+            <h4>Common Status Codes</h4>
+            <table style="width:100%; color:#ccc;">
+                <tr><td>200</td><td>OK</td></tr>
+                <tr><td>301/302</td><td>Redirect</td></tr>
+                <tr><td>403</td><td>Forbidden</td></tr>
+                <tr><td>404</td><td>Not Found</td></tr>
+                <tr><td>500</td><td>Server Error</td></tr>
+                <tr><td>-1</td><td>Unreachable</td></tr>
+            </table>
+        </div>
+
+        <!-- SIMPLIFIED TOP EXPLANATION -->
+       
+        <!-- FEEDBACK -->
+        <div class="feedback-buttons">
+            <p>Was this correct?</p>
+            <button onclick="sendFeedback(true)">Yes</button>
+            <button onclick="sendFeedback(false)">No</button>
+        </div>
+
+    </div>
+    {% endif %}
+
+</div>
+
+</body>
+</html>
